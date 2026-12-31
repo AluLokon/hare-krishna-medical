@@ -808,7 +808,7 @@ async function loadRecent() {
       const summary = items.map(i => esc(i.name)).slice(0, 2).join(', ') + (items.length > 2 ? ` +${items.length - 2}` : '');
       const time = new Date(o.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       return `<div class="feed-item">
-        <div class="feed-num">#${o.id}</div>
+        <div class="feed-num">#${o.order_code || o.id}</div>
         <div class="feed-info">
           <div class="feed-name">${esc(o.customer_name)}</div>
           <div class="feed-meta">${summary} · ${esc(o.phone)}</div>
@@ -841,7 +841,7 @@ async function loadOrders() {
       const itemCount = items.length;
       const date = new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' });
       return `<tr>
-        <td><strong>#${o.id}</strong></td>
+        <td><strong>#${o.order_code || o.id}</strong></td>
         <td>
           <div style="font-weight:800">${esc(o.customer_name)}</div>
           <div style="font-size:12px;color:var(--muted)">${esc(o.phone)}</div>
@@ -877,8 +877,8 @@ async function loadOrders() {
             <button class="btn btn-outline btn-sm" style="margin-top:6px" onclick="saveNote(${o.id})">💾 Save note</button>
           </div>
           <div style="margin-top:8px">
-            <a href="/invoice.html?id=${o.id}" target="_blank" class="btn btn-outline btn-sm">🧾 Invoice</a>
-            <a href="/track.html?id=${o.id}" target="_blank" class="btn btn-outline btn-sm" style="margin-left:6px">📦 Track</a>
+            <a href="/invoice.html?id=${o.order_code}&p=${encodeURIComponent(o.phone || '')}" target="_blank" class="btn btn-outline btn-sm">🧾 Invoice</a>
+            <a href="/track.html?id=${o.order_code}&p=${encodeURIComponent(o.phone || '')}" target="_blank" class="btn btn-outline btn-sm" style="margin-left:6px">📦 Track</a>
           </div>
         </td>
       </tr>`;

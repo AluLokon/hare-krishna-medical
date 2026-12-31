@@ -4,6 +4,19 @@ const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const pool = require('../db');
 const verifyToken = require('../middleware');
+const jwtLib = require('jsonwebtoken');
+
+// Customers must be logged in to pay / order
+function requireCustomer(req, res, next) {
+  try {
+    const h = req.headers['authorization'];
+    if (h && h.startsWith('Bearer ')) {
+      req.customerAuth = jwtLib.verify(h.split(' ')[1], process.env.JWT_SECRET);
+      return next();
+    }
+  } catch (e) {}
+  return res.status(401).json({ error: 'Please log in to place your order.', login_required: true });
+}
 
 // Initialize Razorpay
 const razorpay = new Razorpay({
@@ -13,7 +26,7 @@ const razorpay = new Razorpay({
 
 // POST /api/payment/create
 // Creates a Razorpay order — amount calculated from DATABASE not frontend
-router.post('/create', async (req, res) => {
+router.post('/create', requireCustomer, async (req, res) => {
   const { items } = req.body;
 
   if (!items || !Array.isArray(items) || items.length === 0) {
@@ -79,7 +92,7 @@ router.post('/create', async (req, res) => {
 
 // POST /api/payment/verify
 // Verifies Razorpay signature and saves payment to database
-router.post('/verify', async (req, res) => {
+router.post('/verify', requireCustomer, async (req, res) => {
   const {
     razorpay_order_id,
     razorpay_payment_id,
@@ -179,7 +192,7 @@ router.post('/verify', async (req, res) => {
          payment_method, payment_status,
          razorpay_order_id, razorpay_payment_id, razorpay_signature)
        VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,$8,'online','paid',$9,$10,$11)
-       RETURNING id`,
+       RETURNING id, order_code`,
       [
         customer_name,
         phone,
@@ -197,7 +210,7 @@ router.post('/verify', async (req, res) => {
 
     await client.query('COMMIT');
                           
-    const orderId = orderResult.rows[0].id;
+    const orderId = orderResult.rows[0].order_code || orderResult.rows[0].id;
 
     // Send emails
     const { sendOrderConfirmation, sendAdminNotification } = require('../email');

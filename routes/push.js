@@ -80,19 +80,20 @@ async function sendOrderNotification(orderId, status, customerName) {
 
   // Get order details
   const orderRes = await pool.query(
-    `SELECT o.id, o.customer_name, o.phone, o.customer_id
+    `SELECT o.id, o.order_code, o.customer_name, o.phone, o.customer_id
      FROM orders o
      WHERE o.id = $1`, [orderId]
   );
   if (!orderRes.rows.length) return;
   const order = orderRes.rows[0];
+  const shownId = order.order_code || orderId;
 
   // Status messages
   const messages = {
-    confirmed:  { title: '✅ Order Confirmed!',   body: `Your order #${orderId} has been confirmed by Sitaram Medical Store.`, icon: '✅' },
-    dispatched: { title: '🚚 Order Dispatched!',  body: `Your order #${orderId} is on the way! Track it now.`, icon: '🚚' },
-    delivered:  { title: '🏠 Order Delivered!',   body: `Your order #${orderId} has been delivered. Thank you!`, icon: '🏠' },
-    cancelled:  { title: '❌ Order Cancelled',    body: `Your order #${orderId} has been cancelled. Contact us for help.`, icon: '❌' },
+    confirmed:  { title: '✅ Order Confirmed!',   body: `Your order #${shownId} has been confirmed by Sitaram Medical Store.`, icon: '✅' },
+    dispatched: { title: '🚚 Order Dispatched!',  body: `Your order #${shownId} is on the way! Track it now.`, icon: '🚚' },
+    delivered:  { title: '🏠 Order Delivered!',   body: `Your order #${shownId} has been delivered. Thank you!`, icon: '🏠' },
+    cancelled:  { title: '❌ Order Cancelled',    body: `Your order #${shownId} has been cancelled. Contact us for help.`, icon: '❌' },
   };
   const msg = messages[status];
   if (!msg) return;
@@ -100,8 +101,8 @@ async function sendOrderNotification(orderId, status, customerName) {
   const payload = JSON.stringify({
     title: msg.title,
     body: msg.body,
-    tag: `order-${orderId}`,
-    url: `/track.html?id=${orderId}`
+    tag: `order-${shownId}`,
+    url: `/track.html?id=${shownId}`
   });
 
   // Find subscriptions for this customer

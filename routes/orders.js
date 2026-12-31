@@ -6,6 +6,26 @@ const verifyToken = require('../middleware');
 const { body, validationResult } = require('express-validator');
 const { sendOrderConfirmation, sendAdminNotification, sendLowStockAlert } = require('../email');
 const { sendNewOrderWhatsApp } = require('../whatsapp');
+const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
+
+// Limit guessing on the public tracking endpoint
+const trackLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: { error: 'Too many attempts. Please try again after 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+function getCustomer(req) {
+  try {
+    const h = req.headers['authorization'];
+    if (h && h.startsWith('Bearer ')) return jwt.verify(h.split(' ')[1], process.env.JWT_SECRET);
+  } catch (e) {}
+  return null;
+}
+const last10 = (s) => String(s || '').replace(/\D/g, '').slice(-10);
 const { sendNewOrderEmail } = require('../email-order');
 
 const orderValidation = [
@@ -28,6 +48,12 @@ function validate(req, res) {
 // POST — place order
 router.post('/', orderValidation, async (req, res) => {
   if (!validate(req, res)) return;
+
+  // Customers must be logged in to order
+  const loggedIn = getCustomer(req);
+  if (!loggedIn) {
+    return res.status(401).json({ error: 'Please log in to place your order.', login_required: true });
+  }
 
   const { customer_name, phone, address, items, total, prescription, email } = req.body;
   const client = await pool.connect();
@@ -111,18 +137,7 @@ router.post('/', orderValidation, async (req, res) => {
     }
 
     // ── Step 4: Get customer_id from token if logged in ──
-    let customer_id = null;
-    try {
-      const authHeader = req.headers['authorization'];
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.split(' ')[1];
-        const jwt = require('jsonwebtoken');
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        customer_id = decoded.id;
-      }
-    } catch (e) {
-      // Guest order — fine
-    }
+    const customer_id = loggedIn.id;
 
     // ── Step 5: Set prescription_status ──
     const prescription_status = hasRxMedicines ? 'pending_approval' : null;
@@ -133,7 +148,7 @@ router.post('/', orderValidation, async (req, res) => {
         (customer_name, phone, address, items, total, prescription,
          status, customer_id, prescription_status)
        VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)
-       RETURNING id`,
+       RETURNING id, order_code`,
       [
         customer_name,
         phone,
@@ -149,19 +164,21 @@ router.post('/', orderValidation, async (req, res) => {
     await client.query('COMMIT');
 
     const orderId = result.rows[0].id;
+    const orderCode = result.rows[0].order_code || String(orderId);
 
     // ── Step 7: Send emails ──
     if (email) {
-      sendOrderConfirmation(email, customer_name, orderId, items, total);
+      sendOrderConfirmation(email, customer_name, orderCode, items, total);
     }
-    sendAdminNotification(orderId, customer_name, phone, items, total);
+    sendAdminNotification(orderCode, customer_name, phone, items, total);
     
-    sendNewOrderWhatsApp(orderId, customer_name, phone, items, total);
-    sendNewOrderEmail({ id: orderId, customer_name, phone, address, items, total, payment_method: req.body.payment_method, created_at: new Date() }).catch(console.error);
+    sendNewOrderWhatsApp(orderCode, customer_name, phone, items, total);
+    sendNewOrderEmail({ id: orderCode, customer_name, phone, address, items, total, payment_method: req.body.payment_method, created_at: new Date() }).catch(console.error);
 
     res.json({
       success: true,
-      order_id: orderId,
+      order_id: orderCode,
+      order_code: orderCode,
       has_rx: hasRxMedicines,
       prescription_status: prescription_status
     });
@@ -188,22 +205,39 @@ router.get('/', verifyToken, async (req, res) => {
   }
 });
 
-// GET single order
-router.get('/:id', async (req, res) => {
-  const { id } = req.params;
+// GET /api/orders/track/:code — look up ONE order by its public code.
+// Allowed if (a) the logged-in customer owns it, or (b) the phone number used for the order is given.
+router.get('/track/:code', trackLimiter, async (req, res) => {
+  const code = String(req.params.code || '').trim().toUpperCase().replace(/^#/, '');
+  const phone = last10(req.query.phone);
+  const notFound = { error: 'Order not found, or the phone number does not match.' };
+
+  if (!/^[0-9A-F]{6}$/.test(code)) return res.status(404).json(notFound);
+
   try {
     const result = await pool.query(
-      `SELECT id, customer_name, status, prescription_status, total,
-              created_at, confirmed_at, dispatched_at, delivered_at, items,
-              admin_note, note_at
-       FROM orders WHERE id = $1`,
-      [id]
+      `SELECT order_code, customer_id, customer_name, phone, address, status,
+              prescription_status, total, payment_method, created_at, confirmed_at,
+              dispatched_at, delivered_at, items, admin_note, note_at
+       FROM orders WHERE order_code = $1`,
+      [code]
     );
-    if (!result.rows.length) {
-      return res.status(404).json({ error: 'Order not found' });
+    const order = result.rows[0];
+    const me = getCustomer(req);
+    const isOwner = order && me && order.customer_id && Number(order.customer_id) === Number(me.id);
+
+    if (!isOwner) {
+      if (!phone) {
+        // Same answer whether or not the order exists
+        return res.status(403).json({ phone_required: true, error: 'Enter the phone number used for this order.' });
+      }
+      if (!order || last10(order.phone) !== phone) return res.status(404).json(notFound);
     }
-    res.json(result.rows[0]);
+
+    delete order.customer_id;
+    res.json(order);
   } catch (err) {
+    console.error(err);
     res.status(500).json({ error: 'Failed to fetch order' });
   }
 });

@@ -140,8 +140,9 @@ router.get('/me', verifyCustomer, async (req, res) => {
 router.get('/orders', verifyCustomer, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, customer_name, items, total, status, prescription_status,
-              created_at, confirmed_at, dispatched_at, delivered_at
+      `SELECT order_code, customer_name, phone, address, items, total, status, prescription_status,
+              payment_method, created_at, confirmed_at, dispatched_at, delivered_at,
+              admin_note, note_at
        FROM orders
        WHERE customer_id = $1
        ORDER BY created_at DESC`,

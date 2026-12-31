@@ -109,10 +109,14 @@ app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+// Start server (after order codes are ready)
+require('./orderCode').ensureOrderCodes()
+  .catch(e => console.error('orderCode setup failed:', e.message))
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
+  });
 
 // Keep the server alive on unexpected errors (Render restarts it if it truly dies)
 process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));

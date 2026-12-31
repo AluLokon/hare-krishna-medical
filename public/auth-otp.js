@@ -399,7 +399,7 @@ async function openOrdersPanel() {
       return `<div style="background:white;border-radius:14px;margin-bottom:14px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.07);border:1px solid #f0f0f0">
         <div style="padding:14px 16px;border-bottom:1px solid #f3f4f6">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-            <span style="font-size:16px;font-weight:800;color:#1a1a2e">#${o.id}</span>
+            <span style="font-size:16px;font-weight:800;color:#1a1a2e">#${o.order_code}</span>
             <span style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;background:${sc.bg};color:${sc.color}">${sc.icon} ${sc.label}</span>
           </div>
           <div style="font-size:12px;color:#9ca3af">${date}</div>
@@ -411,8 +411,8 @@ async function openOrdersPanel() {
           </div>
         </div>
         <div style="padding:10px 16px;display:flex;gap:8px">
-          <a href="/track.html?id=${o.id}" style="flex:1;text-align:center;padding:9px;background:#0f6b3a;color:white;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none">📦 Track</a>
-          <a href="/invoice.html?id=${o.id}" style="flex:1;text-align:center;padding:9px;background:#f0faf5;color:#0f6b3a;border:1.5px solid #0f6b3a;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none">🧾 Invoice</a>
+          <a href="/track.html?id=${o.order_code}" style="flex:1;text-align:center;padding:9px;background:#0f6b3a;color:white;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none">📦 Track</a>
+          <a href="/invoice.html?id=${o.order_code}" style="flex:1;text-align:center;padding:9px;background:#f0faf5;color:#0f6b3a;border:1.5px solid #0f6b3a;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none">🧾 Invoice</a>
           <button onclick="reorderItems(${JSON.stringify(JSON.stringify(items))})" style="flex:1;padding:9px;background:#f0faf5;color:#0f6b3a;border:1.5px solid #0f6b3a;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">🔄 Reorder</button>
         </div>
       </div>`;

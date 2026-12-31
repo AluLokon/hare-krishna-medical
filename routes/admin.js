@@ -71,7 +71,7 @@ router.get('/orders', adminAuth, async (req, res) => {
       params.push(status);
     }
     const result = await pool.query(
-      `SELECT id, customer_name, phone, address, items, total, status,
+      `SELECT id, order_code, customer_name, phone, address, items, total, status,
         payment_method, created_at, prescription_status, admin_note, note_at
        FROM orders
        ${where}
@@ -265,7 +265,7 @@ router.get('/customers', adminAuth, async (req, res) => {
 router.get('/recent', adminAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, customer_name, phone, total, status, created_at, items
+      `SELECT id, order_code, customer_name, phone, total, status, created_at, items
        FROM orders ORDER BY created_at DESC LIMIT 10`
     );
     res.json(result.rows);

@@ -9,6 +9,13 @@ let searchTimeout = null;
 
 // ── Razorpay Online Payment ──
 async function placeOrderOnline(hasRx) {
+  if (!localStorage.getItem('customerToken')) {
+    closeCart();
+    alert('Please log in to place your order.');
+    openAuthModal({ preventDefault() {} });
+    return;
+  }
+
   const name    = document.getElementById('custName').value.trim();
   const phone   = document.getElementById('custPhone').value.trim();
   const address = document.getElementById('custAddress').value.trim();
@@ -47,7 +54,7 @@ async function placeOrderOnline(hasRx) {
     // Step 1 — Create Razorpay order from backend
     const createRes = await fetch('/api/payment/create', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('customerToken') },
       body: JSON.stringify({ items })
     });
 
@@ -382,6 +389,13 @@ const hasRx = ids.some(k => {
     <input type="file" id="prescriptionFile" accept="image/*,.pdf"
       style="width:100%;padding:8px;border:1px dashed #ddd;border-radius:8px;font-size:13px;margin-bottom:8px">
     ` : ''}
+    ${!localStorage.getItem('customerToken') ? `
+    <div style="background:#f1faf5;border:1.5px solid #ddeae2;border-radius:12px;padding:18px 16px;margin-top:14px;text-align:center">
+      <div style="font-size:26px;margin-bottom:6px">🔒</div>
+      <div style="font-weight:800;font-size:15px;color:#192b20;margin-bottom:4px">Please log in to place your order</div>
+      <div style="font-size:12.5px;color:#6b7c72;margin-bottom:12px">Your items stay in the cart. After logging in, open your cart again to continue.</div>
+      <button class="place-order-btn" style="background:#0f6b3a" onclick="closeCart();openAuthModal({preventDefault(){}})">Login / Sign up</button>
+    </div>` : `
     <div class="order-form">
       <label>Your name *</label>
       <input type="text" id="custName" placeholder="e.g. Ramesh Kumar">
@@ -406,7 +420,7 @@ const hasRx = ids.some(k => {
           🏠 Cash on Delivery
         </button>
       </div>
-    </div>`;
+    </div>`}`;
 }
 
 function changeQty(id, delta) {
@@ -417,6 +431,13 @@ function changeQty(id, delta) {
 }
 
 async function placeOrder(hasRx) {
+  if (!localStorage.getItem('customerToken')) {
+    closeCart();
+    alert('Please log in to place your order.');
+    openAuthModal({ preventDefault() {} });
+    return;
+  }
+
   const name    = document.getElementById('custName').value.trim();
   const phone   = document.getElementById('custPhone').value.trim();
   const address = document.getElementById('custAddress').value.trim();
@@ -484,6 +505,13 @@ try {
 
     // If stock ran out — show error to customer
     if (!res.ok) {
+      if (data.login_required) {
+        localStorage.removeItem('customerToken');
+        closeCart();
+        alert('Your session has expired. Please log in again to place your order.');
+        openAuthModal({ preventDefault() {} });
+        return;
+      }
       alert(data.error || 'Failed to place order. Please try again.');
       return;
     }
@@ -499,7 +527,7 @@ try {
         <div style="font-size:28px;font-weight:600;color:#3B6D11;margin-bottom:12px">#${orderId}</div>
         <p>Thank you ${name}!<br>
         Sitaram Medical Store will call you on <strong>${phone}</strong> to confirm.</p>
-        <p style="font-size:12px;color:#888;margin-top:8px">Save your Order ID to track your order status.</p>
+        <p style="font-size:12px;color:#888;margin-top:8px">You can see this order any time on the Track page after logging in.</p>
         <p style="font-size:12px;color:#e07b00;margin-top:6px">📧 Check your spam/junk folder if you don't see the confirmation email.</p>
         <a href="/track.html?id=${orderId}" style="display:inline-block;margin-top:10px;padding:8px 20px;background:#e8f5ee;color:#0f6b3a;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none">📦 Track My Order</a>
         <button class="continue-btn" onclick="closeCart()">Continue Shopping</button>

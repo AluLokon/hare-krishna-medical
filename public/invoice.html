@@ -345,21 +345,49 @@ const statusMeta = {
   cancelled:  { label: 'Cancelled',        cls: 'status-cancelled',  icon: '❌' }
 };
 
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function askPhone(code, message) {
+  document.getElementById('content').innerHTML = `
+    <div class="error-box" style="text-align:center">
+      <p style="margin-bottom:10px">${esc(message)}</p>
+      <input type="tel" id="invPhone" placeholder="Phone number used for the order"
+        style="padding:10px 12px;border:2px solid #ddeae2;border-radius:10px;font-size:15px;width:100%;max-width:280px;font-family:inherit">
+      <div><button onclick="submitPhone('${esc(code)}')" style="margin-top:10px;padding:10px 24px;background:#0f6b3a;color:#fff;border:none;border-radius:10px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit">Show invoice</button></div>
+    </div>`;
+}
+function submitPhone(code) {
+  const ph = document.getElementById('invPhone').value.trim();
+  if (!ph) return;
+  try { sessionStorage.setItem('ph_' + code, ph); } catch (e) {}
+  loadInvoice();
+}
+
 async function loadInvoice() {
   const params = new URLSearchParams(window.location.search);
-  const orderId = params.get('id');
+  const code = (params.get('id') || '').toUpperCase().replace(/^#/, '');
   const content = document.getElementById('content');
 
-  if (!orderId) {
+  if (!code) {
     content.innerHTML = '<div class="error-box">No order ID provided. Please <a href="/" style="color:#0f6b3a;font-weight:800">go home</a> and open your order.</div>';
     return;
   }
 
+  let phone = params.get('p') || '';
+  try { phone = phone || sessionStorage.getItem('ph_' + code) || ''; } catch (e) {}
+  const token = localStorage.getItem('customerToken');
+
   try {
-    const res = await fetch(`/api/orders/${orderId}`);
+    const res = await fetch(`/api/orders/track/${encodeURIComponent(code)}` + (phone ? `?phone=${encodeURIComponent(phone)}` : ''), {
+      headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+    });
+    if (res.status === 403) { askPhone(code, 'Enter the phone number used for this order to view the invoice.'); return; }
     if (!res.ok) {
-      const err = await res.json();
-      content.innerHTML = `<div class="error-box">${err.error || 'Order not found.'}</div>`;
+      const err = await res.json().catch(() => ({}));
+      if (phone) { askPhone(code, err.error || 'Order not found, or the phone number does not match.'); return; }
+      content.innerHTML = `<div class="error-box">${esc(err.error || 'Order not found.')}</div>`;
       return;
     }
     const order = await res.json();
@@ -385,8 +413,8 @@ function renderInvoice(order) {
     <tr>
       <td>${idx + 1}</td>
       <td>
-        <div class="med-name">${i.name}</div>
-        ${i.brand ? `<div class="med-brand">${i.brand}</div>` : ''}
+        <div class="med-name">${esc(i.name)}</div>
+        ${i.brand ? `<div class="med-brand">${esc(i.brand)}</div>` : ''}
       </td>
       <td style="text-align:center;font-weight:800">${i.qty}</td>
       <td style="text-align:right">₹${parseFloat(i.price).toFixed(2)}</td>
@@ -398,7 +426,7 @@ function renderInvoice(order) {
   const delivery = subtotal >= 299 ? 0 : 40;
   const grandTotal = parseFloat(order.total);
 
-  document.title = `Invoice #${order.id} — Sitaram Medical Store`;
+  document.title = `Invoice #${order.order_code} — Sitaram Medical Store`;
 
   content.innerHTML = `
     <div class="invoice">
@@ -410,7 +438,7 @@ function renderInvoice(order) {
         </div>
         <div class="inv-title-block">
           <h2>INVOICE</h2>
-          <div class="inv-num">#${order.id}</div>
+          <div class="inv-num">#${esc(order.order_code)}</div>
         </div>
       </div>
 
@@ -418,9 +446,9 @@ function renderInvoice(order) {
         <div class="inv-meta">
           <div class="meta-block">
             <label>Bill To</label>
-            <p>${order.customer_name}</p>
-            <small>${order.phone || ''}</small>
-            <small style="margin-top:3px">${order.address || ''}</small>
+            <p>${esc(order.customer_name)}</p>
+            <small>${esc(order.phone || '')}</small>
+            <small style="margin-top:3px">${esc(order.address || '')}</small>
           </div>
           <div class="meta-block meta-right">
             <label>Invoice Date</label>
@@ -458,7 +486,7 @@ function renderInvoice(order) {
           <p><strong>Thank you for shopping at Sitaram Medical Store!</strong></p>
           <p>This is a computer-generated invoice. No signature required.<br>
           For queries: 📞 78468 70485 | 88988 70485</p>
-          <a class="track-link" href="/track.html?id=${order.id}">📦 Track This Order</a>
+          <a class="track-link" href="/track.html?id=${encodeURIComponent(order.order_code)}">📦 Track This Order</a>
         </div>
       </div>
     </div>`;
