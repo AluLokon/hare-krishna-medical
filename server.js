@@ -54,6 +54,7 @@ const loginLimiter = rateLimit({
 
 // ── Fix 5: General rate limiting on all API routes ──
 const apiLimiter = rateLimit({
+  skip: (req) => req.path === '/admin/order-count',
   windowMs: 15 * 60 * 1000,
   max: 200, // 200 requests per 15 min per IP
   message: { error: 'Too many requests. Please slow down.' },

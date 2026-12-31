@@ -696,40 +696,93 @@ function showTab(tab) {
 // ══════════════════════════════════════
 //  DASHBOARD
 // ══════════════════════════════════════
-let lastOrderTotal = null;
-function beep() {
+let lastMaxId = null;
+let audioCtx = null, ringInterval = null, ringStop = null;
+
+// Browsers only allow sound after a click/tap — unlock on the first one
+function unlockSound() {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    [880, 1100, 880].forEach((f, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
-      g.gain.value = 0.15; o.start(ctx.currentTime + i * 0.25); o.stop(ctx.currentTime + i * 0.25 + 0.18);
-    });
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== 'running') audioCtx.resume().then(updateSoundBar).catch(() => {});
+    else updateSoundBar();
   } catch (e) {}
 }
+['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, unlockSound, { passive: true }));
+
+function updateSoundBar() {
+  let bar = document.getElementById('soundBar');
+  const ready = audioCtx && audioCtx.state === 'running';
+  if (ready) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'soundBar';
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#d68910;color:#fff;text-align:center;padding:12px;font-weight:800;cursor:pointer';
+    bar.textContent = '🔔 Tap here once to turn ON new-order sound';
+    bar.onclick = unlockSound;
+    document.body.appendChild(bar);
+  }
+}
+
+function playBeepOnce() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  [880, 1175].forEach((f, i) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+    const t = audioCtx.currentTime + i * 0.3;
+    g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    o.start(t); o.stop(t + 0.28);
+  });
+}
+function stopRinging() {
+  clearInterval(ringInterval); clearTimeout(ringStop); ringInterval = ringStop = null;
+  const b = document.getElementById('ringBar'); if (b) b.remove();
+}
+// Rings for 15 seconds (tap the red bar to stop earlier)
+function startRinging(n) {
+  stopRinging();
+  const bar = document.createElement('div');
+  bar.id = 'ringBar';
+  bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:10000;background:#c0392b;color:#fff;text-align:center;padding:14px;font-weight:900;font-size:16px;cursor:pointer';
+  bar.textContent = '🛒 ' + n + ' NEW ORDER' + (n > 1 ? 'S' : '') + '! Tap to stop the sound';
+  bar.onclick = stopRinging;
+  document.body.appendChild(bar);
+  playBeepOnce();
+  ringInterval = setInterval(playBeepOnce, 1000);
+  ringStop = setTimeout(stopRinging, 15000);
+}
+
 async function pollNewOrders() {
   if (!ADMIN_KEY) return;
   try {
-    const d = await apiFetch('/api/admin/stats');
-    const total = parseInt(d.orders.total);
-    if (lastOrderTotal !== null && total > lastOrderTotal) {
-      const n = total - lastOrderTotal;
-      showToast('🛒 ' + n + ' new order' + (n > 1 ? 's' : '') + ' received!', 'success');
-      beep();
-      document.title = '(' + n + ') New order! — Admin';
+    const d = await apiFetch('/api/admin/order-count?since=' + (lastMaxId || 0));
+    const maxId = parseInt(d.max_id);
+    if (lastMaxId !== null && maxId > lastMaxId) {
+      const n = Math.max(1, parseInt(d.new_count || 1));
+      showToast('🛒 New order received!', 'success');
+      startRinging(n);
+      document.title = '(!) New order — Admin';
       loadStats(); loadRecent();
       const typing = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
       if (document.getElementById('panel-orders').classList.contains('active') && !typing) loadOrders();
     }
-    lastOrderTotal = total;
-  } catch (e) { /* ignore — server may be waking up */ }
+    lastMaxId = maxId;
+  } catch (e) { /* server may be waking up — try again next tick */ }
 }
+
 function initDashboard() {
   loadStats();
   loadRecent();
   pollNewOrders();
-  setInterval(pollNewOrders, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Admin — Sitaram Medical Store'; });
+  updateSoundBar();
+  // A Web Worker timer is not slowed down when the tab is in the background
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(1),10000)'], { type: 'text/javascript' })));
+    w.onmessage = pollNewOrders;
+  } catch (e) { setInterval(pollNewOrders, 10000); }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { document.title = 'Admin — Sitaram Medical Store'; pollNewOrders(); }
+  });
+  window.addEventListener('focus', pollNewOrders);
 }
 async function loadStats() {
   try {

@@ -89,6 +89,18 @@ router.get('/orders', adminAuth, async (req, res) => {
   }
 });
 
+// GET /api/admin/order-count — tiny query used by the admin page to detect new orders
+router.get('/order-count', adminAuth, async (req, res) => {
+  try {
+    const since = parseInt(req.query.since) || 0;
+    const r = await pool.query(
+      'SELECT COALESCE(MAX(id),0) AS max_id, COUNT(*) FILTER (WHERE id > $1) AS new_count FROM orders', [since]);
+    res.json({ max_id: r.rows[0].max_id, new_count: r.rows[0].new_count });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // PATCH /api/admin/orders/:id/note  — reason / message shown to the customer on the track page
 router.patch('/orders/:id/note', adminAuth, async (req, res) => {
   try {
