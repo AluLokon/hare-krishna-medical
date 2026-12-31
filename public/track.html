@@ -485,6 +485,10 @@ function renderOrder(order) {
       </div>
       <div class="result-body">
         ${isCancelled ? '<div class="cancelled-banner">❌ This order has been cancelled</div>' : ''}
+        ${order.admin_note ? `<div style="background:#fff8e6;border:1.5px solid #f3d27a;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:14px;line-height:1.5;color:#5b4300">
+          <div style="font-weight:800;margin-bottom:4px">📝 Message from the store</div>
+          <div id="storeNoteText"></div>
+        </div>` : ''}
         ${rxHtml}
         <div class="timeline">
           <div class="tl-title">Order Status</div>
@@ -506,6 +510,8 @@ function renderOrder(order) {
         </div>
       </div>
     </div>`;
+  const noteEl = document.getElementById('storeNoteText');
+  if (noteEl) noteEl.textContent = order.admin_note;
 }
 
 // Auto-track from URL

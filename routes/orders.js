@@ -194,7 +194,8 @@ router.get('/:id', async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, customer_name, status, prescription_status, total,
-              created_at, confirmed_at, dispatched_at, delivered_at, items
+              created_at, confirmed_at, dispatched_at, delivered_at, items,
+              admin_note, note_at
        FROM orders WHERE id = $1`,
       [id]
     );

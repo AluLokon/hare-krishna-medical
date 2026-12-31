@@ -6,6 +6,12 @@ let sendOrderNotification;
 try { ({ sendOrderNotification } = require('./push')); } catch(e) {}
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+pool.on('error', (err) => console.error('[admin pool] idle client error:', err.message));
+
+// Delivery note columns (reason shown to customer if delivery is delayed)
+pool.query(`ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS admin_note TEXT,
+  ADD COLUMN IF NOT EXISTS note_at TIMESTAMPTZ`).catch(e => console.error('admin_note migration:', e.message));
 
 // ── Simple admin auth middleware ──
 // Checks header: X-Admin-Key: <ADMIN_SECRET>
@@ -66,7 +72,7 @@ router.get('/orders', adminAuth, async (req, res) => {
     }
     const result = await pool.query(
       `SELECT id, customer_name, phone, address, items, total, status,
-        payment_method, created_at, prescription_status
+        payment_method, created_at, prescription_status, admin_note, note_at
        FROM orders
        ${where}
        ORDER BY created_at DESC
@@ -78,6 +84,21 @@ router.get('/orders', adminAuth, async (req, res) => {
       status && status !== 'all' ? [status] : []
     );
     res.json({ orders: result.rows, total: parseInt(countRes.rows[0].total) });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// PATCH /api/admin/orders/:id/note  — reason / message shown to the customer on the track page
+router.patch('/orders/:id/note', adminAuth, async (req, res) => {
+  try {
+    const note = String(req.body.note || '').trim().slice(0, 500);
+    const result = await pool.query(
+      `UPDATE orders SET admin_note = $1, note_at = ${note ? 'NOW()' : 'NULL'} WHERE id = $2 RETURNING id, admin_note, note_at`,
+      [note || null, req.params.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Order not found' });
+    res.json(result.rows[0]);
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

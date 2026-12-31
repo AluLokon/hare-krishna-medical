@@ -61,6 +61,16 @@ const apiLimiter = rateLimit({
   legacyHeaders: false
 });
 
+// Health check for uptime monitors (before rate limiters; touches the DB so Neon stays awake)
+app.get('/health', async (req, res) => {
+  try {
+    await require('./db').query('SELECT 1');
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ ok: false });
+  }
+});
+
 // Serve public files
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -102,3 +112,7 @@ app.use((req, res) => {
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
+
+// Keep the server alive on unexpected errors (Render restarts it if it truly dies)
+process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));
+process.on('uncaughtException', (err) => console.error('Uncaught exception:', err));

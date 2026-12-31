@@ -696,9 +696,40 @@ function showTab(tab) {
 // ══════════════════════════════════════
 //  DASHBOARD
 // ══════════════════════════════════════
+let lastOrderTotal = null;
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1100, 880].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+      g.gain.value = 0.15; o.start(ctx.currentTime + i * 0.25); o.stop(ctx.currentTime + i * 0.25 + 0.18);
+    });
+  } catch (e) {}
+}
+async function pollNewOrders() {
+  if (!ADMIN_KEY) return;
+  try {
+    const d = await apiFetch('/api/admin/stats');
+    const total = parseInt(d.orders.total);
+    if (lastOrderTotal !== null && total > lastOrderTotal) {
+      const n = total - lastOrderTotal;
+      showToast('🛒 ' + n + ' new order' + (n > 1 ? 's' : '') + ' received!', 'success');
+      beep();
+      document.title = '(' + n + ') New order! — Admin';
+      loadStats(); loadRecent();
+      const typing = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
+      if (document.getElementById('panel-orders').classList.contains('active') && !typing) loadOrders();
+    }
+    lastOrderTotal = total;
+  } catch (e) { /* ignore — server may be waking up */ }
+}
 function initDashboard() {
   loadStats();
   loadRecent();
+  pollNewOrders();
+  setInterval(pollNewOrders, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Admin — Sitaram Medical Store'; });
 }
 async function loadStats() {
   try {
@@ -721,13 +752,13 @@ async function loadRecent() {
     }
     feed.innerHTML = orders.map(o => {
       const items = Array.isArray(o.items) ? o.items : JSON.parse(o.items || '[]');
-      const summary = items.map(i => i.name).slice(0, 2).join(', ') + (items.length > 2 ? ` +${items.length - 2}` : '');
+      const summary = items.map(i => esc(i.name)).slice(0, 2).join(', ') + (items.length > 2 ? ` +${items.length - 2}` : '');
       const time = new Date(o.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       return `<div class="feed-item">
         <div class="feed-num">#${o.id}</div>
         <div class="feed-info">
-          <div class="feed-name">${o.customer_name}</div>
-          <div class="feed-meta">${summary} · ${o.phone}</div>
+          <div class="feed-name">${esc(o.customer_name)}</div>
+          <div class="feed-meta">${summary} · ${esc(o.phone)}</div>
         </div>
         <div class="feed-right">
           <div class="feed-price">₹${parseFloat(o.total).toFixed(0)}</div>
@@ -759,8 +790,8 @@ async function loadOrders() {
       return `<tr>
         <td><strong>#${o.id}</strong></td>
         <td>
-          <div style="font-weight:800">${o.customer_name}</div>
-          <div style="font-size:12px;color:var(--muted)">${o.phone}</div>
+          <div style="font-weight:800">${esc(o.customer_name)}</div>
+          <div style="font-size:12px;color:var(--muted)">${esc(o.phone)}</div>
         </td>
         <td>
           <button class="btn btn-outline btn-sm" onclick="toggleOrderItems(${o.id})">
@@ -769,8 +800,8 @@ async function loadOrders() {
         </td>
         <td><strong style="color:var(--green)">₹${parseFloat(o.total).toFixed(0)}</strong></td>
         <td><span style="font-size:12px;font-weight:700">${o.payment_method === 'online' ? '💳 Online' : '💵 COD'}</span></td>
-        <td style="font-size:12.5px;color:var(--muted)">${date}</td>
-        <td><span class="badge badge-${o.status}">${o.status}</span></td>
+        <td style="font-size:12.5px;color:var(--muted)">${date}<div style="${ageStyle(o)}">${ageText(o)}</div></td>
+        <td><span class="badge badge-${o.status}">${o.status}</span>${o.admin_note ? '<div style="font-size:11px;font-weight:700;color:#8a6100;margin-top:4px">📝 note sent</div>' : ''}</td>
         <td>
           <select class="status-select" onchange="updateOrderStatus(${o.id}, this.value)" data-current="${o.status}">
             <option value="">Change status...</option>
@@ -784,9 +815,14 @@ async function loadOrders() {
       <tr class="order-items-row" id="items-${o.id}">
         <td class="order-items-cell" colspan="8">
           <div class="order-items-list">
-            ${items.map(i => `<div class="order-item-chip">${i.name} × ${i.qty} — ₹${(i.qty * i.price).toFixed(0)}</div>`).join('')}
+            ${items.map(i => `<div class="order-item-chip">${esc(i.name)} × ${i.qty} — ₹${(i.qty * i.price).toFixed(0)}</div>`).join('')}
           </div>
-          <div class="order-address">📍 ${o.address || '—'}</div>
+          <div class="order-address">📍 ${esc(o.address) || '—'}</div>
+          <div style="margin-top:10px">
+            <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">Message to customer (shown on their Track page, e.g. reason for delay)</div>
+            <textarea id="note-${o.id}" maxlength="500" rows="2" style="width:100%;border:1.5px solid var(--border,#ddeae2);border-radius:10px;padding:8px 10px;font-family:inherit;font-size:13px">${esc(o.admin_note || '')}</textarea>
+            <button class="btn btn-outline btn-sm" style="margin-top:6px" onclick="saveNote(${o.id})">💾 Save note</button>
+          </div>
           <div style="margin-top:8px">
             <a href="/invoice.html?id=${o.id}" target="_blank" class="btn btn-outline btn-sm">🧾 Invoice</a>
             <a href="/track.html?id=${o.id}" target="_blank" class="btn btn-outline btn-sm" style="margin-left:6px">📦 Track</a>
@@ -800,6 +836,33 @@ async function loadOrders() {
     renderPagination('ordersPagination', ordersPage, totalPages, (p) => { ordersPage = p; loadOrders(); });
   } catch (e) {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:28px;color:var(--red)">${e.message}</td></tr>`;
+  }
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function ageHours(o) { return (Date.now() - new Date(o.created_at).getTime()) / 3600000; }
+function isOpen(o) { return o.status !== 'delivered' && o.status !== 'cancelled'; }
+function ageText(o) {
+  if (!isOpen(o)) return '';
+  const h = ageHours(o);
+  return h < 1 ? Math.max(1, Math.round(h * 60)) + ' min old' : (h < 48 ? Math.round(h) + ' hr old' : Math.round(h / 24) + ' days old');
+}
+function ageStyle(o) {
+  if (!isOpen(o)) return '';
+  const h = ageHours(o);
+  if (h >= 24) return 'font-weight:800;color:#c0392b';      // overdue
+  if (h >= 1 && !o.admin_note) return 'font-weight:800;color:#d68910'; // waiting, no note yet
+  return 'font-weight:700;color:#6b7c72';
+}
+async function saveNote(id) {
+  const note = document.getElementById('note-' + id).value;
+  try {
+    await apiFetch(`/api/admin/orders/${id}/note`, { method: 'PATCH', body: { note } });
+    showToast(note.trim() ? '📝 Note saved — customer can see it on Track page' : 'Note removed', 'success');
+  } catch (e) {
+    showToast('❌ ' + e.message, 'error');
   }
 }
 
@@ -841,7 +904,7 @@ async function loadMedicines() {
         <div class="medicine-card-top">
           <div class="med-icon-box">${m.icon || '💊'}</div>
           <div>
-            <div class="med-card-name">${m.name}</div>
+            <div class="med-card-name">${esc(m.name)}</div>
             <div class="med-card-brand">${m.brand || '—'}</div>
             ${m.stock <= 5 ? `<span class="low-stock-badge">⚠️ Low: ${m.stock} left</span>` : ''}
           </div>
@@ -954,10 +1017,10 @@ async function loadCustomers() {
         <td>
           <div class="cust-info">
             <div class="cust-avatar">👤</div>
-            <strong>${c.name}</strong>
+            <strong>${esc(c.name)}</strong>
           </div>
         </td>
-        <td style="font-size:13px;color:var(--muted)">${c.email}</td>
+        <td style="font-size:13px;color:var(--muted)">${esc(c.email)}</td>
         <td>${c.phone || '—'}</td>
         <td><span class="badge badge-confirmed">${c.order_count} orders</span></td>
         <td><strong style="color:var(--green)">₹${parseFloat(c.total_spent).toLocaleString('en-IN')}</strong></td>
