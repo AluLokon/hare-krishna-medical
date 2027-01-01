@@ -62,14 +62,9 @@ const apiLimiter = rateLimit({
   legacyHeaders: false
 });
 
-// Health check for uptime monitors (before rate limiters; touches the DB so Neon stays awake)
-app.get('/health', async (req, res) => {
-  try {
-    await require('./db').query('SELECT 1');
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ ok: false });
-  }
+// Health check for uptime monitors (before rate limiters)
+app.get('/health', (req, res) => {
+  res.json({ ok: true });   // no database call on purpose: keeps Neon's free compute hours from being used up
 });
 
 // Serve public files

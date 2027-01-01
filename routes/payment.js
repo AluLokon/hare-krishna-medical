@@ -211,6 +211,7 @@ router.post('/verify', requireCustomer, async (req, res) => {
     await client.query('COMMIT');
                           
     const orderId = orderResult.rows[0].order_code || orderResult.rows[0].id;
+    global.__lastOrderId = Math.max(global.__lastOrderId || 0, orderResult.rows[0].id);
 
     // Send emails
     const { sendOrderConfirmation, sendAdminNotification } = require('../email');

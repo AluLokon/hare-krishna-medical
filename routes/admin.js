@@ -93,9 +93,14 @@ router.get('/orders', adminAuth, async (req, res) => {
 router.get('/order-count', adminAuth, async (req, res) => {
   try {
     const since = parseInt(req.query.since) || 0;
-    const r = await pool.query(
-      'SELECT COALESCE(MAX(id),0) AS max_id, COUNT(*) FILTER (WHERE id > $1) AS new_count FROM orders', [since]);
-    res.json({ max_id: r.rows[0].max_id, new_count: r.rows[0].new_count });
+    // Read from memory so the 10-second polling never wakes the free Neon database.
+    // Only the very first call after a server start (or restart) asks the database.
+    if (global.__lastOrderId == null) {
+      const r = await pool.query('SELECT COALESCE(MAX(id),0) AS max_id FROM orders');
+      global.__lastOrderId = Number(r.rows[0].max_id);
+    }
+    const maxId = global.__lastOrderId;
+    res.json({ max_id: maxId, new_count: Math.max(0, maxId - since) });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

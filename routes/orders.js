@@ -165,6 +165,7 @@ router.post('/', orderValidation, async (req, res) => {
 
     const orderId = result.rows[0].id;
     const orderCode = result.rows[0].order_code || String(orderId);
+    global.__lastOrderId = Math.max(global.__lastOrderId || 0, orderId);
 
     // ── Step 7: Send emails ──
     if (email) {
