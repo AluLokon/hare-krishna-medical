@@ -72,7 +72,8 @@ router.get('/orders', adminAuth, async (req, res) => {
     }
     const result = await pool.query(
       `SELECT id, order_code, customer_name, phone, address, items, total, status,
-        payment_method, created_at, prescription_status, admin_note, note_at
+        payment_method, created_at, prescription_status, admin_note, note_at,
+        (prescription IS NOT NULL) AS has_prescription
        FROM orders
        ${where}
        ORDER BY created_at DESC
@@ -84,6 +85,18 @@ router.get('/orders', adminAuth, async (req, res) => {
       status && status !== 'all' ? [status] : []
     );
     res.json({ orders: result.rows, total: parseInt(countRes.rows[0].total) });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// GET /api/admin/orders/:id/prescription — the uploaded prescription (data URL), admin only
+router.get('/orders/:id/prescription', adminAuth, async (req, res) => {
+  try {
+    const r = await pool.query('SELECT prescription FROM orders WHERE id = $1', [req.params.id]);
+    if (!r.rows.length || !r.rows[0].prescription) return res.status(404).json({ error: 'No prescription uploaded for this order' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ prescription: r.rows[0].prescription });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

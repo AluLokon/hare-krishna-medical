@@ -540,6 +540,8 @@ try {
 }
 
 function toBase64(file) {
+  // Prescriptions are compressed/validated by rx-compress.js before upload
+  if (window.prepareRxForUpload) return window.prepareRxForUpload(file);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);

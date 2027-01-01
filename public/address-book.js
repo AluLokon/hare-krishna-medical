@@ -4,6 +4,10 @@
 // ══════════════════════════════════════
 //  ADDRESS BOOK PANEL (injected into DOM)
 // ══════════════════════════════════════
+const inputStyle = `width:100%;padding:11px 14px;border:2px solid #ddeae2;border-radius:10px;font-size:14px;font-family:inherit;font-weight:600;color:#192b20;box-sizing:border-box;outline:none;`;
+let _selectedLabel = 'Home';
+let _addresses = [];
+
 (function() {
   // Inject address panel HTML into body
   const panel = document.createElement('div');
@@ -90,9 +94,6 @@
   document.body.appendChild(modal);
 })();
 
-const inputStyle = `width:100%;padding:11px 14px;border:2px solid #ddeae2;border-radius:10px;font-size:14px;font-family:inherit;font-weight:600;color:#192b20;box-sizing:border-box;outline:none;`;
-let _selectedLabel = 'Home';
-let _addresses = [];
 
 // ── Open/close address panel ──
 window.openAddressPanel = function() {

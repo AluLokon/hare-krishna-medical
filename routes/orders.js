@@ -7,6 +7,7 @@ const { body, validationResult } = require('express-validator');
 const { sendOrderConfirmation, sendAdminNotification, sendLowStockAlert } = require('../email');
 const { sendNewOrderWhatsApp } = require('../whatsapp');
 const jwt = require('jsonwebtoken');
+const { validatePrescription } = require('../rxValidate');
 const rateLimit = require('express-rate-limit');
 
 // Limit guessing on the public tracking endpoint
@@ -82,15 +83,14 @@ router.post('/', orderValidation, async (req, res) => {
           rx_medicines: rxNames
         });
       }
+    }
 
-      // Validate prescription is a valid base64 image or PDF
-      const isValidFormat = prescription.startsWith('data:image/') ||
-                            prescription.startsWith('data:application/pdf');
-      if (!isValidFormat) {
+    // Validate any uploaded prescription by its real bytes (type + size), Rx order or not
+    if (prescription) {
+      const rxCheckResult = validatePrescription(prescription);
+      if (!rxCheckResult.ok) {
         await client.query('ROLLBACK');
-        return res.status(400).json({
-          error: 'Invalid prescription format. Please upload an image or PDF file.'
-        });
+        return res.status(400).json({ error: rxCheckResult.error });
       }
     }
 

@@ -871,6 +871,7 @@ async function loadOrders() {
             ${items.map(i => `<div class="order-item-chip">${esc(i.name)} × ${i.qty} — ₹${(i.qty * i.price).toFixed(0)}</div>`).join('')}
           </div>
           <div class="order-address">📍 ${esc(o.address) || '—'}</div>
+          ${o.has_prescription ? `<button class="btn btn-outline btn-sm" style="margin-top:8px" onclick="viewPrescription(${o.id})">📄 View prescription</button>` : ''}
           <div style="margin-top:10px">
             <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">Message to customer (shown on their Track page, e.g. reason for delay)</div>
             <textarea id="note-${o.id}" maxlength="500" rows="2" style="width:100%;border:1.5px solid var(--border,#ddeae2);border-radius:10px;padding:8px 10px;font-family:inherit;font-size:13px">${esc(o.admin_note || '')}</textarea>
@@ -909,6 +910,23 @@ function ageStyle(o) {
   if (h >= 1 && !o.admin_note) return 'font-weight:800;color:#d68910'; // waiting, no note yet
   return 'font-weight:700;color:#6b7c72';
 }
+async function viewPrescription(id) {
+  const w = window.open('', '_blank');          // open first so the browser does not block the popup
+  if (w) w.document.write('Loading prescription…');
+  try {
+    const d = await apiFetch(`/api/admin/orders/${id}/prescription`);
+    const m = /^data:([^;]+);base64,(.*)$/.exec(d.prescription || '');
+    if (!m) throw new Error('Prescription data is not readable');
+    const bin = atob(m[2]), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: m[1] }));
+    if (w) w.location = url; else window.open(url, '_blank');
+  } catch (e) {
+    if (w) w.close();
+    showToast('❌ ' + e.message, 'error');
+  }
+}
+
 async function saveNote(id) {
   const note = document.getElementById('note-' + id).value;
   try {

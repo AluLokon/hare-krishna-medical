@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const pool = require('../db');
 const verifyToken = require('../middleware');
 const jwtLib = require('jsonwebtoken');
+const { validatePrescription } = require('../rxValidate');
 
 // Customers must be logged in to pay / order
 function requireCustomer(req, res, next) {
@@ -119,6 +120,13 @@ router.post('/verify', requireCustomer, async (req, res) => {
     customer_name, phone, email, address,
     items, prescription
   } = order_data;
+
+  if (prescription) {
+    const rxCheckResult = validatePrescription(prescription);
+    if (!rxCheckResult.ok) {
+      return res.status(400).json({ success: false, error: rxCheckResult.error });
+    }
+  }
 
   const client = await pool.connect();
 
