@@ -37,19 +37,20 @@
   const render = renderProducts;
   renderProducts = function () { render.apply(this, arguments); decorate(); };
 
-  const panel = document.createElement('aside');
-  panel.className = 'cart-panel';
-  panel.hidden = true;
-  panel.innerHTML = '<b></b><button type="button">View Cart</button>';
-  panel.querySelector('button').onclick = () => openCart();
-  document.body.append(panel);
+  // Header Cart icon with a red item count
+  const head = document.createElement('button');
+  head.className = 'head-cart cart-icon';
+  head.innerHTML = '<span class="ci"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11L21 7H6"/></svg><b hidden></b></span> Cart';
+  head.onclick = () => Object.keys(cart).length ? openCart() : alert('Your cart is empty');
+  document.querySelector('.header-inner').append(head);
 
   const update = updateCartBar;
   updateCartBar = function () {
     update.apply(this, arguments);
     const count = Object.values(cart).reduce((a, b) => a + b, 0);
-    panel.hidden = !count;
-    panel.querySelector('b').textContent = count + (count === 1 ? ' item in cart' : ' items in cart');
+    const badge = head.querySelector('b');
+    badge.hidden = !count;
+    badge.textContent = count > 99 ? '99+' : count;
     const banner = document.getElementById('deliveryBanner');
     if (banner && !banner.querySelector('span')) banner.innerHTML = '<span>' + banner.innerHTML + '</span>';
     if (ready) localStorage.setItem(KEY, JSON.stringify(cart));
