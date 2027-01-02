@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const pool = require('../db');
 const verifyToken = require('../middleware');
 const jwtLib = require('jsonwebtoken');
+const { cleanItems, priceCart, cartKey } = require('../checkout');
 const { validatePrescription } = require('../rxValidate');
 
 // Customers must be logged in to pay / order
@@ -28,63 +29,16 @@ const razorpay = new Razorpay({
 // POST /api/payment/create
 // Creates a Razorpay order — amount calculated from DATABASE not frontend
 router.post('/create', requireCustomer, async (req, res) => {
-  const { items } = req.body;
-
-  if (!items || !Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'No items provided' });
-  }
-
+  const clean = cleanItems(req.body.items);
+  if (!clean) return res.status(400).json({ error: 'Invalid cart or quantity' });
   try {
-    // Get medicine IDs from cart
-    const medicineIds = items.map(i => parseInt(i.id));
-
-    // Fetch real prices from DATABASE — never trust frontend prices
-    const result = await pool.query(
-      'SELECT id, name, price FROM medicines WHERE id = ANY($1)',
-      [medicineIds]
-    );
-
-    const medicines = result.rows;
-
-    // Calculate total using DB prices
-    let totalPaise = 0;
-    const verifiedItems = [];
-
-    for (const item of items) {
-      const medicine = medicines.find(m => m.id == item.id);
-      if (!medicine) {
-        return res.status(400).json({ error: `Medicine not found: ${item.id}` });
-      }
-      const amount = parseFloat(medicine.price) * item.qty;
-      totalPaise += Math.round(amount * 100); // Razorpay uses paise
-      verifiedItems.push({
-        id: medicine.id,
-        name: medicine.name,
-        qty: item.qty,
-        price: parseFloat(medicine.price)
-      });
-    }
-
-    // Create Razorpay order
-    const razorpayOrder = await razorpay.orders.create({
-      amount: totalPaise,
-      currency: 'INR',
-      receipt: `receipt_${Date.now()}`,
-      notes: {
-        source: 'Sitaram Medical Store'
-      }
-    });
-
-    res.json({
-      success: true,
-      razorpay_order_id: razorpayOrder.id,
-      amount: totalPaise,
-      amount_inr: totalPaise / 100,
-      currency: 'INR',
-      key_id: process.env.RAZORPAY_KEY_ID,
-      verified_items: verifiedItems
-    });
-
+    const priced = await priceCart(pool, clean);
+    if (!priced) return res.status(400).json({ error: 'Medicine not found' });
+    if (priced.rx.length && !req.body.has_prescription) return res.status(400).json({ error: 'Please upload a prescription for: ' + priced.rx.join(', ') });
+    const order = await razorpay.orders.create({ amount: priced.paise, currency: 'INR', receipt: `receipt_${Date.now()}`,
+      notes: { cart: cartKey(clean).slice(0, 250), customer: String(req.customerAuth.id) } });
+    res.json({ success: true, razorpay_order_id: order.id, amount: priced.paise, amount_inr: priced.total, currency: 'INR',
+      key_id: process.env.RAZORPAY_KEY_ID, verified_items: priced.items });
   } catch (err) {
     console.error('Razorpay order creation failed:', err);
     res.status(500).json({ error: 'Failed to create payment order' });
@@ -118,8 +72,16 @@ router.post('/verify', requireCustomer, async (req, res) => {
   // ── Step 2: Signature valid — now save order to database ──
   const {
     customer_name, phone, email, address,
-    items, prescription
+    prescription
   } = order_data;
+  const clean = cleanItems(order_data.items);
+  if (!clean) return res.status(400).json({ success: false, error: 'Invalid cart' });
+  let paid;
+  try { paid = await razorpay.orders.fetch(razorpay_order_id); }
+  catch (e) { return res.status(502).json({ success: false, error: 'Could not confirm payment. Call the store.' }); }
+  if (paid.notes?.cart !== cartKey(clean).slice(0, 250) || paid.notes?.customer !== String(req.customerAuth.id)) {
+    return res.status(400).json({ success: false, error: 'Cart does not match the payment. Call the store.' });
+  }
 
   if (prescription) {
     const rxCheckResult = validatePrescription(prescription);
@@ -133,26 +95,16 @@ router.post('/verify', requireCustomer, async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    // Recalculate total from DB again (never trust frontend)
-    const medicineIds = items.map(i => parseInt(i.id));
-    const medResult = await client.query(
-      'SELECT id, name, price, requires_rx FROM medicines WHERE id = ANY($1)',
-      [medicineIds]
-    );
-    const medicines = medResult.rows;
-
-    let total = 0;
-    const rxMedicines = [];
-
-    for (const item of items) {
-      const med = medicines.find(m => m.id == item.id);
-      if (!med) {
-        await client.query('ROLLBACK');
-        return res.status(400).json({ error: `Medicine not found: ${item.id}` });
-      }
-      total += parseFloat(med.price) * item.qty;
-      if (med.requires_rx) rxMedicines.push(med.name);
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [razorpay_order_id]);
+    const used = await client.query('SELECT 1 FROM orders WHERE razorpay_order_id = $1', [razorpay_order_id]);
+    const priced = await priceCart(client, clean);
+    if (used.rows.length || !priced || (priced.rx.length && !prescription)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, error: 'Order could not be saved (already used, or prescription missing). Call the store.' });
     }
+    const { items } = priced;
+    const rxMedicines = priced.rx;
+    const total = paid.amount / 100;
 
     // Check stock and decrement
     for (const item of items) {

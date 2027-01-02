@@ -55,7 +55,7 @@ async function placeOrderOnline(hasRx) {
     const createRes = await fetch('/api/payment/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('customerToken') },
-      body: JSON.stringify({ items })
+      body: JSON.stringify({ items, has_prescription: !!prescriptionData })
     });
 
     const createData = await createRes.json();

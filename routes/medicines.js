@@ -48,6 +48,11 @@ router.get('/', async (req, res) => {
 });
 
 // GET featured medicines only
+router.get('/byids', async (req, res, next) => {
+  const ids = String(req.query.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 2147483647).slice(0, 50);
+  try { res.json((await pool.query('SELECT * FROM medicines WHERE id = ANY($1::int[])', [ids])).rows); } catch (e) { next(e); }
+});
+
 router.get('/featured', async (req, res) => {
   try {
     const result = await pool.query(

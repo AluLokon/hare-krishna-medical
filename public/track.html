@@ -598,6 +598,14 @@ async function trackOrder() {
   }
 }
 
+// Reorder button under each order
+const baseCard = orderCard;
+orderCard = o => {
+  const items = Array.isArray(o.items) ? o.items : JSON.parse(o.items || '[]');
+  const list = items.map(i => Number(i.id) + ':' + Number(i.qty)).join(',');
+  return baseCard(o) + `<button class="track-btn" style="width:100%;margin-top:8px" onclick="reorder('${list}')">🔁 Reorder</button>`;
+};
+
 // ───────── Start ─────────
 (async function init() {
   const params = new URLSearchParams(window.location.search);
@@ -622,5 +630,6 @@ async function trackOrder() {
 })();
 </script>
 <script src="/notify.js"></script>
+<script src="/extras.js"></script>
 </body>
 </html>

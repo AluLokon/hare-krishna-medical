@@ -480,6 +480,10 @@
 
     <!-- ════ ORDERS PANEL ════ -->
     <div class="panel" id="panel-orders">
+      <div class="filter-bar">
+        From <input type="date" class="filter-select" id="xFrom"> To <input type="date" class="filter-select" id="xTo">
+        <button class="btn btn-outline btn-sm" onclick="downloadExcel()">⬇️ Download Excel</button>
+      </div>
       <div class="section-hdr">
         <h2>📦 Orders</h2>
         <button class="btn btn-outline btn-sm" onclick="loadOrders()">🔄 Refresh</button>
@@ -1047,7 +1051,7 @@ async function addMedicine() {
         category: document.getElementById('newCategory').value.trim() || 'General',
         icon: document.getElementById('newIcon').value.trim() || '💊',
         uses: document.getElementById('newUses').value.trim(),
-        requires_prescription: document.getElementById('newRx').checked
+        requires_rx: document.getElementById('newRx').checked
       }
     });
     showToast('✅ Medicine added!', 'success');
@@ -1139,6 +1143,18 @@ function showToast(msg, type = '') {
 document.getElementById('adminKeyInput').addEventListener('keypress', e => {
   if (e.key === 'Enter') adminLogin();
 });
+</script>
+<script>
+xFrom.value = xTo.value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+async function downloadExcel() {
+  const res = await fetch(`/api/admin/export?from=${xFrom.value}&to=${xTo.value}`, { headers: { 'x-admin-key': ADMIN_KEY } });
+  if (!res.ok) return alert((await res.json().catch(() => ({}))).error || 'Download failed');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = `sitaram-${xFrom.value}-to-${xTo.value}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
 </script>
 </body>
 </html>

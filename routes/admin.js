@@ -212,7 +212,7 @@ router.get('/medicines', adminAuth, async (req, res) => {
 router.patch('/medicines/:id', adminAuth, async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, brand, price, stock, uses, requires_prescription } = req.body;
+    const { name, brand, price, stock, uses, requires_rx } = req.body;
     const result = await pool.query(
       `UPDATE medicines SET
         name = COALESCE($1, name),
@@ -220,9 +220,9 @@ router.patch('/medicines/:id', adminAuth, async (req, res) => {
         price = COALESCE($3, price),
         stock = COALESCE($4, stock),
         uses = COALESCE($5, uses),
-        requires_prescription = COALESCE($6, requires_prescription)
+        requires_rx = COALESCE($6, requires_rx)
        WHERE id = $7 RETURNING *`,
-      [name, brand, price, stock, uses, requires_prescription, id]
+      [name, brand, price, stock, uses, requires_rx, id]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Medicine not found' });
     res.json(result.rows[0]);
@@ -234,12 +234,12 @@ router.patch('/medicines/:id', adminAuth, async (req, res) => {
 // POST /api/admin/medicines — add new medicine
 router.post('/medicines', adminAuth, async (req, res) => {
   try {
-    const { name, brand, price, stock, uses, category, icon, requires_prescription } = req.body;
+    const { name, brand, price, stock, uses, category, icon, requires_rx } = req.body;
     if (!name || !price) return res.status(400).json({ error: 'name and price required' });
     const result = await pool.query(
-      `INSERT INTO medicines (name, brand, price, stock, uses, category, icon, requires_prescription)
+      `INSERT INTO medicines (name, brand, price, stock, uses, category, icon, requires_rx)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [name, brand || '', price, stock || 0, uses || '', category || 'General', icon || '💊', requires_prescription || false]
+      [name, brand || '', price, stock || 0, uses || '', category || 'General', icon || '💊', requires_rx || false]
     );
     res.json(result.rows[0]);
   } catch (e) {

@@ -7,6 +7,7 @@ const { body, validationResult } = require('express-validator');
 const { sendOrderConfirmation, sendAdminNotification, sendLowStockAlert } = require('../email');
 const { sendNewOrderWhatsApp } = require('../whatsapp');
 const jwt = require('jsonwebtoken');
+const { cleanItems, priceCart } = require('../checkout');
 const { validatePrescription } = require('../rxValidate');
 const rateLimit = require('express-rate-limit');
 
@@ -56,20 +57,19 @@ router.post('/', orderValidation, async (req, res) => {
     return res.status(401).json({ error: 'Please log in to place your order.', login_required: true });
   }
 
-  const { customer_name, phone, address, items, total, prescription, email } = req.body;
+  const { customer_name, phone, address, prescription, email } = req.body;
+  const clean = cleanItems(req.body.items);
+  if (!clean) return res.status(400).json({ error: 'Invalid cart or quantity' });
   const client = await pool.connect();
 
   try {
     await client.query('BEGIN');
 
-    // ── Step 1: Check which medicines need Rx ──
-    const medicineIds = items.map(i => parseInt(i.id));
-    const rxCheck = await client.query(
-      `SELECT id, name, requires_rx FROM medicines WHERE id = ANY($1)`,
-      [medicineIds]
-    );
-
-    const rxMedicines = rxCheck.rows.filter(m => m.requires_rx);
+    // ── Step 1: Prices, total and Rx flags come from the database ──
+    const priced = await priceCart(client, clean);
+    if (!priced) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Medicine not found' }); }
+    const { items, total } = priced;
+    const rxMedicines = priced.rx.map(name => ({ name }));
     const hasRxMedicines = rxMedicines.length > 0;
 
     // ── Step 2: Server-side Rx enforcement ──
@@ -300,27 +300,9 @@ router.patch('/:id/prescription/reject', verifyToken, async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    // Get order items to restore stock
-    const orderResult = await client.query(
-      'SELECT items FROM orders WHERE id = $1', [id]
-    );
-
-    if (!orderResult.rows.length) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Order not found' });
-    }
-
-    const items = Array.isArray(orderResult.rows[0].items)
-      ? orderResult.rows[0].items
-      : JSON.parse(orderResult.rows[0].items || '[]');
-
-    // Restore stock for each item
-    for (const item of items) {
-      await client.query(
-        'UPDATE medicines SET stock = stock + $1 WHERE id = $2',
-        [item.qty, item.id]
-      );
-    }
+    const found = await client.query('SELECT 1 FROM orders WHERE id = $1', [id]);
+    if (!found.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Order not found' }); }
+    // Stock is restored by the database trigger when status becomes cancelled
 
     // Update order status to rejected
     await client.query(
