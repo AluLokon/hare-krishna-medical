@@ -42,7 +42,10 @@ router.get('/vapid-public-key', (req, res) => {
 // ══════════════════════════════════════
 router.post('/subscribe', async (req, res) => {
   try {
-    const { subscription, customerId } = req.body;
+    const { subscription } = req.body;
+    let customerId; // taken from the login token, never from the request body
+    try { customerId = require('jsonwebtoken').verify((req.headers.authorization || '').split(' ')[1], process.env.JWT_SECRET).id; }
+    catch (e) { return res.status(401).json({ error: 'Please login' }); }
     if (!subscription?.endpoint) return res.status(400).json({ error: 'Invalid subscription' });
 
     await pool.query(

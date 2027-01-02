@@ -94,6 +94,7 @@
 }
 </script>
 
+  <link rel="stylesheet" href="/notify.css">
 </head>
 <body>
 
@@ -148,10 +149,10 @@
     <!-- BANNERS -->
     <div class="banners">
       <div class="banner banner-delivery" id="deliveryBanner">
-        🚚 <strong>Free home delivery</strong> on orders above ₹299
+        🚚 <span><strong>Free home delivery</strong> on orders above ₹299</span>
       </div>
       <div class="banner banner-offer">
-        🎉 Up to <strong>16% OFF</strong> on branded &nbsp;·&nbsp; Up to <strong>50% OFF</strong> on generic
+        🎉 <span>Up to <strong>16% OFF</strong> on branded, up to <strong>50% OFF</strong> on generic</span>
       </div>
     </div>
 
@@ -445,5 +446,6 @@
     document.addEventListener('DOMContentLoaded', updateBottomNavAccount);
   </script>
   <script src="push-client.js"></script>
+<script src="/notify.js"></script>
 </body>
 </html>

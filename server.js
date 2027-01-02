@@ -70,6 +70,10 @@ app.get('/health', (req, res) => {
 // Serve public files
 app.use(express.static(path.join(__dirname, 'public')));
 
+const notifications = require('./routes/notifications');
+app.use('/api/notifications', notifications.router);   // own rate limit
+app.use(['/api/admin/orders', '/api/orders'], notifications.watch);
+
 // Apply rate limiters
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/', apiLimiter);
@@ -107,6 +111,8 @@ app.use((req, res) => {
 // Start server (after order codes are ready)
 require('./orderCode').ensureOrderCodes()
   .catch(e => console.error('orderCode setup failed:', e.message))
+  .then(() => notifications.migrate())
+  .catch(e => console.error('notifications setup failed:', e.message))
   .then(() => {
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

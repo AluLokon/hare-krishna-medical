@@ -32,7 +32,7 @@
 
       await fetch('/api/push/subscribe', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('customerToken') },
         body: JSON.stringify({ subscription: sub.toJSON(), customerId })
       });
 

@@ -1,0 +1,5 @@
+.n-badge{position:absolute;top:-7px;left:calc(100% - 8px);min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#e5293e;color:#fff;font:800 11px/18px Nunito,sans-serif;text-align:center;border:1px solid #fff;white-space:nowrap}
+.n-badge[hidden]{display:none}
+.update{background:#fff;border:1px solid #cfe6d8;border-left:4px solid #e5293e;border-radius:12px;padding:12px 14px;margin-bottom:10px;overflow-wrap:anywhere}
+.update.read{border-left-color:#0f6b3a}
+.update p{margin:4px 0;font-size:14px}.update small{color:#6b7c72}
