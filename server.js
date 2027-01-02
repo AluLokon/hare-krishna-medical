@@ -87,6 +87,7 @@ app.use('/api/payment', paymentRouter);
 app.use('/api/otp', otpRouter);
 app.use('/api/email-otp', emailOtpRouter);
 app.use('/api/reviews', reviewsRouter);
+app.use('/api/admin/export', require('./routes/export'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/push',    require('./routes/push'));
 app.use('/api/reports', require('./routes/reports'));

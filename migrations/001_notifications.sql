@@ -34,3 +34,20 @@ BEGIN
 END $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS orders_notify ON orders;
 CREATE TRIGGER orders_notify AFTER UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION notify_order_change();
+
+-- Cancelling an order returns its stock (once); cancelled orders stay cancelled
+CREATE OR REPLACE FUNCTION restock_cancelled() RETURNS trigger AS $$
+BEGIN
+  IF OLD.status = 'cancelled' AND NEW.status IS DISTINCT FROM 'cancelled' THEN
+    RAISE EXCEPTION 'A cancelled order cannot be reopened. Place a new order.';
+  END IF;
+  IF NEW.status = 'cancelled' AND OLD.status IS DISTINCT FROM 'cancelled' THEN
+    UPDATE medicines m SET stock = m.stock + i.qty
+    FROM (SELECT (x->>'id')::int AS id, SUM((x->>'qty')::int) AS qty
+          FROM jsonb_array_elements(NEW.items::jsonb) x GROUP BY 1) i
+    WHERE m.id = i.id;
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS orders_restock ON orders;
+CREATE TRIGGER orders_restock BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION restock_cancelled();
