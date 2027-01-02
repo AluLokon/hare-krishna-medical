@@ -1058,3 +1058,21 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offs
 }
 @media(max-width:350px){.conditions-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.products{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ── 3D home section ── */
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;background:linear-gradient(120deg,#0f6b3a,#1d9a68);color:#fff;border-radius:20px;padding:0 32px;margin-bottom:16px;overflow:hidden}
+.hero>div{align-self:center;padding:24px 0;min-width:0}.hero h1{font-size:clamp(22px,3.4vw,38px);line-height:1.2;margin:0 0 8px}.hero p{margin:0 0 18px;opacity:.9}
+.hero img{height:300px;width:auto;flex:none;padding-top:14px}
+.hero-btn{display:inline-block;background:#fff;color:#0f6b3a;font-weight:800;padding:11px 18px;border-radius:999px;text-decoration:none;margin:0 8px 8px 0}
+.hero-btn.alt{background:transparent;color:#fff;border:2px solid #fff;padding:9px 16px}
+.services{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.svc{display:flex;flex-direction:column;align-items:center;text-align:center;background:#fff;border:1px solid #dcefe4;border-radius:16px;padding:12px 8px;text-decoration:none;color:#14281d;transition:transform .2s,box-shadow .2s}
+.svc:hover{transform:translateY(-3px);box-shadow:0 8px 20px #0f6b3a22}
+.svc img{width:100%;height:110px;object-fit:contain;margin-bottom:8px}.svc b{font-size:14px}.svc small{color:#6b7c72;font-size:12px}
+.trust{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 28px;list-style:none;margin:16px 0;padding:12px;background:#eaf7f0;border-radius:12px;font-weight:700;font-size:13px}
+@media(max-width:900px){.services{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.hero{padding:0 14px;gap:6px}.hero img{height:190px}.hero p{font-size:13px;margin-bottom:10px}.hero-btn{font-size:12px;padding:8px 12px}.hero-btn.alt{padding:6px 10px}.svc img{height:76px}.svc{padding:8px 4px}.svc b{font-size:12px}.svc small{font-size:10px}}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.steps .svc:hover{transform:none;box-shadow:none}
+.help{display:flex;align-items:flex-end;justify-content:center;gap:18px;background:#eaf7f0;border-radius:16px;padding:10px 16px 0;margin-bottom:16px}
+.help img{height:150px}.help div{align-self:center}.help a{color:#0f6b3a;font-weight:800}
